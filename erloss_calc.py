@@ -3,8 +3,14 @@ import math
 from pathlib import Path
 import numpy as np
 
-MAX_THICKNESS_INTERPOLATION_MM = 0.5
+MAX_THICKNESS_INTERPOLATION_MM = 0.95
 MAX_PERMITTIVITY_INTERVAL_RATIO = 1.4
+
+SAMPLE_THICKNESS_MM = 0.05
+EMPTY_FILE_NAME = "SPDR_model_v5_empty.s2p"
+MUT_FILE_NAME = "SPDR_model_v5_teflon_0.05mm.s2p"
+LOOKUP_FILE_NAME = "filling_factor_lookup.csv"
+
 
 def read_touchstone_s21(filename):
 	"""Return frequency (Hz) and complex S21 from a Touchstone v1 .s2p file."""
@@ -201,11 +207,9 @@ def solve_permittivity(frequency_shift, curve):
 
 
 def main():
-	SAMPLE_THICKNESS_MM = 0.1
-	EMPTY_FILE = Path(__file__).with_name("SPDR_model_v5_empty.s2p")
-	MUT_FILE = Path(__file__).with_name("SPDR_model_v5_teflon_0.1mm.s2p")
-	LOOKUP_FILE = Path(__file__).with_name("filling_factor_lookupv2.csv")
-
+	EMPTY_FILE = Path(__file__).with_name(EMPTY_FILE_NAME)
+	MUT_FILE = Path(__file__).with_name(MUT_FILE_NAME)
+	LOOKUP_FILE = Path(__file__).parent / "filling_factor" / LOOKUP_FILE_NAME
 	# Read files and calculate resonance metrics. The MUT resonance must be lower
 	# than the empty resonator so the perturbation formula stays physically valid.
 	f0, q0 = resonance_q(*read_touchstone_s21(EMPTY_FILE))

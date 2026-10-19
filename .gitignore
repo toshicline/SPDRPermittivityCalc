@@ -1,0 +1,5 @@
+#ignore pycahce files
+/__pycache__/*
+
+#ignore model
+/SPDR model/*

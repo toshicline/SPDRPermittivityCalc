@@ -6,11 +6,15 @@ from erloss_calc import read_touchstone_s21, resonance_q
 
 
 MAX_FREQUENCY_GHZ = 10.1
-MAX_RESONANCE_DROP_FRACTION = 0.02
-INPUT_FILE = Path(__file__).with_name("S Parameter Plot2 v2.csv")
-OUTPUT_FILE = Path(__file__).with_name("filling_factor_lookupv2.csv")
-EMPTY_REFERENCE_FILE = Path(__file__).with_name("SPDR_model_v5_empty.s2p")
 
+INPUT_FILE_NAME = "S_21_0.05mm.csv"
+OUTPUT_FILE_NAME = "ffl_0.05mm.csv"
+SINGLE_THICKNESS_MM = 0.05
+
+
+INPUT_FILE = Path(__file__).parent / "s_parameter" / INPUT_FILE_NAME
+OUTPUT_FILE = Path(__file__).parent / "filling_factor" / OUTPUT_FILE_NAME
+EMPTY_REFERENCE_FILE = Path(__file__).with_name("SPDR_model_v5_empty.s2p")
 
 @dataclass
 class SweepPeak:
@@ -21,12 +25,16 @@ class SweepPeak:
 def read_sweep_peaks(
 	filename: Path, fixed_thickness_mm: float | None = None
 ) -> dict[tuple[float, float], SweepPeak]:
-	"""Track the strongest interior S21 peak below the previous permittivity's peak."""
+	"""Select the strongest interior S21 local maximum for each sweep."""
 	sweep_samples: dict[tuple[float, float], list[tuple[float, float]]] = {}
 	with filename.open("r", newline="", encoding="utf-8-sig") as source:
 		reader = csv.DictReader(source)
 		required_columns = {"$permittivity_r []", "Freq [GHz]", "dB(S(2,1)) []"}
-		if fixed_thickness_mm is None:
+		has_thickness_column = (
+			reader.fieldnames is not None
+			and "$sample_thickness [mm]" in reader.fieldnames
+		)
+		if fixed_thickness_mm is None and has_thickness_column:
 			required_columns.add("$sample_thickness [mm]")
 		if reader.fieldnames is None or not required_columns.issubset(reader.fieldnames):
 			raise ValueError(f"CSV must contain columns: {', '.join(sorted(required_columns))}")
@@ -37,7 +45,11 @@ def read_sweep_peaks(
 				thickness_mm = (
 					fixed_thickness_mm
 					if fixed_thickness_mm is not None
-					else float(row["$sample_thickness [mm]"])
+					else (
+						float(row["$sample_thickness [mm]"])
+						if has_thickness_column
+						else SINGLE_THICKNESS_MM
+					)
 				)
 				frequency_ghz = float(row["Freq [GHz]"])
 				s21_db = float(row["dB(S(2,1)) []"])
@@ -56,28 +68,13 @@ def read_sweep_peaks(
 			for permittivity, thickness in sweep_samples
 			if thickness == thickness_mm
 		)
-		previous_permittivity: float | None = None
-		previous_frequency: float | None = None
 		for permittivity in permittivities:
 			key = (permittivity, thickness_mm)
 			samples = sweep_samples[key]
-			maximum_frequency = min(
-				MAX_FREQUENCY_GHZ,
-				previous_frequency if previous_frequency is not None else MAX_FREQUENCY_GHZ,
-			)
-			minimum_frequency = 0.0
-			if previous_frequency is not None and previous_permittivity is not None:
-				skipped_steps = sum(
-					previous_permittivity < value <= permittivity
-					for value in permittivities
-				)
-				minimum_frequency = previous_frequency * (
-					1.0 - MAX_RESONANCE_DROP_FRACTION
-				) ** skipped_steps
 			candidates = [
 				samples[index]
 				for index in range(1, len(samples) - 1)
-				if minimum_frequency <= samples[index][0] < maximum_frequency
+				if samples[index][0] < MAX_FREQUENCY_GHZ
 				and samples[index][1] > samples[index - 1][1]
 				and samples[index][1] > samples[index + 1][1]
 			]
@@ -87,8 +84,6 @@ def read_sweep_peaks(
 					candidates, key=lambda sample: sample[1]
 				)
 				peak = SweepPeak(peak_frequency, peak_s21_db)
-				previous_permittivity = permittivity
-				previous_frequency = peak_frequency
 			peaks[key] = peak
 
 	return peaks
@@ -197,8 +192,8 @@ def main() -> None:
 	extrapolated_count = sum(row["coefficient_source"] == "extrapolated" for row in rows)
 	print(f"Wrote {len(rows)} sweep entries to {OUTPUT_FILE}")
 	print(
-		f"Found {found_count} tracked local peaks below the previous-permittivity "
-		f"frequency (initial limit {MAX_FREQUENCY_GHZ:g} GHz); "
+		f"Found {found_count} strongest local peaks below "
+		f"{MAX_FREQUENCY_GHZ:g} GHz; "
 		f"{len(rows) - found_count} sweeps have no local peak in that band"
 	)
 	print(
