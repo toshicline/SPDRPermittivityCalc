@@ -11,7 +11,7 @@ from matplotlib.colors import BoundaryNorm, Normalize
 
 
 DEFAULT_INPUT_FILE = (
-	Path(__file__).parent / "s_parameter" / "S_21_0.9mm.csv"
+	Path(__file__).parent / "s_parameter" / "S_21_finalmaybe.csv"
 )
 PERMITTIVITY_COLUMN = "$permittivity_r []"
 THICKNESS_COLUMN = "$sample_thickness [mm]"
@@ -126,24 +126,6 @@ def plot_csv(
 
 	permittivities = sorted({permittivity for permittivity, _ in sweeps})
 	thicknesses = sorted({thickness for _, thickness in sweeps})
-	line_styles = [
-		"-",
-		"--",
-		"-.",
-		":",
-		(0, (5, 1)),
-		(0, (3, 1, 1, 1)),
-		(0, (1, 1)),
-	]
-	markers = ["x", "o", "s", "^", "v", "D", "P"]
-	thickness_styles = {
-		thickness: line_styles[index % len(line_styles)]
-		for index, thickness in enumerate(thicknesses)
-	}
-	thickness_markers = {
-		thickness: markers[index % len(markers)]
-		for index, thickness in enumerate(thicknesses)
-	}
 	if len(permittivities) <= 5:
 		if len(permittivities) == 1:
 			boundaries = [
@@ -173,95 +155,102 @@ def plot_csv(
 			permittivity: colormap(normalization(permittivity))
 			for permittivity in permittivities
 		}
-	figure, (sweep_axis, peak_axis) = plt.subplots(
-		2, 1, figsize=(11, 8), constrained_layout=True
-	)
-	peak_count = 0
-
-	for (permittivity, thickness), samples in sorted(sweeps.items()):
-		color = colors[permittivity]
-		marker = thickness_markers[thickness]
-		maxima = find_local_maxima(samples)
-		if not maxima:
-			continue
-		strongest = max(maxima, key=lambda sample: sample[1])
-		displayed_maxima = maxima if show_other_maxima else [strongest]
-		peak_count += len(displayed_maxima)
-		label = f"permittivity={permittivity:g}, thickness={thickness:g} mm"
-		sweep_axis.plot(
-			[freq for freq, _ in samples],
-			[s21 for _, s21 in samples],
-			color=color,
-			alpha=0.65,
-			linewidth=0.8,
-			linestyle=thickness_styles[thickness],
-			label=label,
+	for thickness in thicknesses:
+		figure, (sweep_axis, peak_axis) = plt.subplots(
+			2, 1, figsize=(11, 8), constrained_layout=True
 		)
-		if show_other_maxima:
-			sweep_axis.scatter(
-				[freq for freq, _ in maxima],
-				[s21 for _, s21 in maxima],
-				marker=marker,
+		peak_count = 0
+
+		for (permittivity, sweep_thickness), samples in sorted(sweeps.items()):
+			if sweep_thickness != thickness:
+				continue
+			color = colors[permittivity]
+			maxima = find_local_maxima(samples)
+			if not maxima:
+				continue
+			strongest = max(maxima, key=lambda sample: sample[1])
+			displayed_maxima = maxima if show_other_maxima else [strongest]
+			peak_count += len(displayed_maxima)
+			label = f"permittivity={permittivity:g}, thickness={thickness:g} mm"
+			sweep_axis.plot(
+				[freq for freq, _ in samples],
+				[s21 for _, s21 in samples],
 				color=color,
-				s=24,
-				zorder=3,
-			)
-			peak_axis.scatter(
-				[permittivity] * len(maxima),
-				[freq for freq, _ in maxima],
-				color=color,
-				marker=marker,
-				s=30,
-			)
-		for axis, coordinates in (
-			(sweep_axis, (strongest[0], strongest[1])),
-			(peak_axis, (permittivity, strongest[0])),
-		):
-			axis.scatter(
-				[coordinates[0]],
-				[coordinates[1]],
-				marker="*",
-				s=110,
-				facecolor="gold",
-				edgecolor="black",
+				alpha=0.65,
 				linewidth=0.8,
-				zorder=5,
-				label="Strongest local maximum" if peak_count == len(displayed_maxima) else None,
+				label=label,
 			)
-		sweep_axis.annotate(
-			f"{strongest[0]:.3f} GHz",
-			(strongest[0], strongest[1]),
-			xytext=(5, 6),
-			textcoords="offset points",
-			fontsize=7,
-		)
-		print(
-			f"{label} strongest local maximum: "
-			f"{strongest[0]:.6g} GHz ({strongest[1]:.3f} dB)"
-		)
+			if show_other_maxima:
+				sweep_axis.scatter(
+					[freq for freq, _ in maxima],
+					[s21 for _, s21 in maxima],
+					marker="x",
+					color=color,
+					s=24,
+					zorder=3,
+				)
+				peak_axis.scatter(
+					[permittivity] * len(maxima),
+					[freq for freq, _ in maxima],
+					color=color,
+					marker="x",
+					s=30,
+				)
+			for axis, coordinates in (
+				(sweep_axis, (strongest[0], strongest[1])),
+				(peak_axis, (permittivity, strongest[0])),
+			):
+				axis.scatter(
+					[coordinates[0]],
+					[coordinates[1]],
+					marker="*",
+					s=110,
+					facecolor="gold",
+					edgecolor="black",
+					linewidth=0.8,
+					zorder=5,
+					label=(
+						"Strongest local maximum"
+						if peak_count == len(displayed_maxima)
+						else None
+					),
+				)
+			sweep_axis.annotate(
+				f"{strongest[0]:.3f} GHz",
+				(strongest[0], strongest[1]),
+				xytext=(5, 6),
+				textcoords="offset points",
+				fontsize=7,
+			)
+			print(
+				f"{label} strongest local maximum: "
+				f"{strongest[0]:.6g} GHz ({strongest[1]:.3f} dB)"
+			)
 
-	sweep_axis.set(
-		title=f"S21 sweeps and local maxima — {filename.name}",
-		xlabel="Frequency (GHz)",
-		ylabel="S21 (dB)",
-	)
-	sweep_axis.grid(True, alpha=0.3)
-	sweep_axis.legend(loc="best")
+		sweep_axis.set(
+			title=(
+				f"S21 sweeps and local maxima — {filename.name} "
+				f"— thickness={thickness:g} mm"
+			),
+			xlabel="Frequency (GHz)",
+			ylabel="S21 (dB)",
+		)
+		sweep_axis.grid(True, alpha=0.3)
 
-	peak_axis.set(
-		title=(
-			f"{'All local maxima' if show_other_maxima else 'Strongest local maxima'} "
-			f"({peak_count} shown)"
-		),
-		xlabel="Relative permittivity",
-		ylabel="Peak frequency (GHz)",
-	)
-	peak_axis.grid(True, alpha=0.3)
-	figure.colorbar(
-		ScalarMappable(norm=normalization, cmap=colormap),
-		ax=(sweep_axis, peak_axis),
-		label="Relative permittivity",
-	)
+		peak_axis.set(
+			title=(
+				f"{'All local maxima' if show_other_maxima else 'Strongest local maxima'} "
+				f"({peak_count} shown)"
+			),
+			xlabel="Relative permittivity",
+			ylabel="Peak frequency (GHz)",
+		)
+		peak_axis.grid(True, alpha=0.3)
+		figure.colorbar(
+			ScalarMappable(norm=normalization, cmap=colormap),
+			ax=(sweep_axis, peak_axis),
+			label="Relative permittivity",
+		)
 	plt.show()
 
 
